@@ -1,0 +1,11 @@
+numpy
+scipy
+pandas
+scikit-learn
+joblib
+matplotlib
+# live control only
+pyserial
+pylsl
+# tests only
+pytest

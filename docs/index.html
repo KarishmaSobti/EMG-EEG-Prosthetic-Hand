@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EMG and EEG prosthetic hand</title>
+<meta name="claude:search" content="Project website for a 3D-printed prosthetic hand controlled by muscle signals (EMG), and by blinks and jaw clenches picked up by an EEG headset. Visitors press buttons to create simulated signals and watch a classifier move a drawn orange hand. Below are the method, results, limits and next steps. Also known as a biosignal demo or brain-computer interface portfolio page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#101113,#eceded);--soft:light-dark(#50545a,#a9adb3);--panel:light-dark(#fff,#1f2124);--line:light-dark(#c3c6ca,#3a3d42);--hot:#ff4f00;--hot2:light-dark(#b83800,#ff8a52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+h1,h2,h3{font-weight:500;line-height:1.08;margin:0;text-wrap:balance}h1{font-size:clamp(32px,4.6vw,52px)}h2{font-size:clamp(27px,3.2vw,38px);margin-bottom:18px}h3{font-size:19px;line-height:1.3}
+p{margin:0 0 14px;max-width:68ch}a{color:inherit}img{max-width:100%;height:auto;display:block}small,.note{font-size:14px;color:var(--soft)}
+button{font:inherit;color:inherit;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:18px max(5vw,16px) 28px}
+nav{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:26px}nav a{padding:8px 0;text-underline-offset:4px}
+.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px 40px;align-items:end;margin-bottom:22px}.top p{margin:0}
+.demo{background:var(--panel);border-radius:14px;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+.sig{padding:16px}.sig canvas{display:block;width:100%;height:300px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bar .note{margin-right:auto}
+.hand{background:#17181a;color:#f0f0f0;padding:16px;display:flex;flex-direction:column}
+.hand svg{width:100%;flex:1;min-height:250px;max-height:330px}
+.hand output{font-size:20px;font-weight:500;min-height:30px}.hand .note{color:#b4b7bc}
+.read{grid-column:1/-1;border-top:1px solid var(--line);padding:16px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px 32px}
+.prob{display:grid;grid-template-columns:128px 1fr 44px;gap:3px 10px;align-items:center;font-size:14px}.prob i{display:block;height:10px;background:var(--line);border-radius:2px;overflow:hidden}.prob b{display:block;height:100%;width:0;background:var(--ink)}.prob b.on{background:var(--hot)}
+.dots{display:flex;gap:6px;margin:8px 0}.dots i{flex:1;max-width:46px;height:14px;border-radius:3px;background:var(--line)}.dots i.on{background:var(--hot)}
+@media(max-width:640px){.top,.demo,.read{grid-template-columns:minmax(0,1fr)}.sig canvas{height:230px}.hand svg{max-height:260px}}
+</style>
+<header><div class="in">
+<nav aria-label="Sections"><a href="#live">Lab video</a><a href="#how">How it works</a><a href="#emg">Muscle control</a><a href="#eeg">Blinks and jaw</a><a href="#limits">Limits</a><a href="#about">Code</a></nav>
+<div class="top"><h1>A 3D-printed hand that moves when you flex or blink</h1><p>Two electrodes on the arm pick up muscle signals, a classifier recognises the movement, and an Arduino bends the fingers. A second classifier does the same with blinks and jaw clenches from an EEG headset. Both have moved the hand live in the lab.</p></div>
+<div class="demo">
+ <div class="sig">
+  <div class="bar" style="margin-bottom:12px"><button id="m-emg" aria-pressed="true">Muscle (EMG)</button><button id="m-eeg" aria-pressed="false">Headset (EEG)</button><span class="note" style="margin-right:0;margin-left:auto">Simulated signal, not a recording</span></div>
+  <canvas id="scope" role="img" aria-label="Scrolling simulated signal"></canvas>
+  <div class="bar" id="acts" style="margin-top:12px"></div>
+ </div>
+ <div class="hand"><output id="say">Hand at rest</output><span class="note" id="why"></span><svg id="svg" viewBox="0 0 300 340" role="img" aria-label="Drawing of the printed hand"></svg></div>
+ <div class="read"><div><h3 style="margin-bottom:8px">What the classifier thinks</h3><div class="prob" id="prob"></div></div><div><h3 id="ct"></h3><div class="dots" id="dots"></div><p class="note" id="cn" style="margin:0"></p></div></div>
+</div>
+</div></header>
+
+<style>
+#live{background:#17181a;color:#f0f0f0}#live video{width:100%;height:auto;display:block;border-radius:10px;background:#000}#live p{color:#d5d7da}
+.vh{margin:26px 0 12px;font-size:22px}.tim{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 28px;margin:22px 0 14px;padding:0;list-style:none}.tim strong{display:block;font-size:clamp(28px,3.4vw,42px);font-weight:500;line-height:1.1;color:#ff8a52}
+@media(max-width:640px){.tim{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band" id="live"><div class="in"><h2>Both systems moving the hand in the lab</h2>
+<h3 class="vh">Muscle signals (EMG)</h3>
+<video src="img/emg-live.mp4" poster="img/emg-live.jpg" width="1280" height="540" controls muted loop playsinline preload="metadata" aria-label="A person with arm electrodes bends their hand back twice and makes a fist twice. The printed hand’s ring finger, then its middle finger, moves each time."></video>
+<ul class="tim"><li><strong>0.7 s</strong>hand back, ring finger</li><li><strong>0.7 s</strong>hand back, ring finger</li><li><strong>0.7 s</strong>fist, middle finger</li><li><strong>1.0 s</strong>fist, middle finger</li></ul>
+<p>Delay from the start of each gesture to the first finger movement, read from the video frames. All four gestures moved the right finger.</p>
+<h3 class="vh" style="margin-top:44px">Blinks and jaw clenches (EEG headset)</h3>
+<video src="img/eeg-live.mp4" poster="img/eeg-live.jpg" width="1280" height="540" controls muted loop playsinline preload="metadata" aria-label="A laptop shows live EEG traces beside the printed hand. Captions mark five single blinks, three double blinks and two jaw clenches. The ring, middle and little finger move in response."></video>
+<ul class="tim"><li><strong>5</strong>single blinks, ring finger</li><li><strong>3</strong>double blinks, middle finger</li><li><strong>2</strong>jaw clenches, little finger</li><li><strong>0.6–1.0 s</strong>from blink to finger</li></ul>
+<p>The wearer is cropped out for privacy, so captions mark each gesture. Blink times were read from the uncropped video. The jaw clenches are not visible enough to time.</p>
+<p>Both clips run at real speed, trimmed and cropped, with a close-up on the right. They show the systems working and do not measure accuracy.</p></div></section>
+
+<style>
+#how{background:#ff4f00;color:#101113}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin:28px 0 0;padding:0;list-style:none;border-top:2px solid}
+.steps li{padding:14px 18px 0 0}.steps strong{display:block;font-size:clamp(24px,2.6vw,34px);font-weight:500;line-height:1.1;margin-bottom:8px}.steps h3{margin-bottom:4px}.steps p{font-size:15px;margin:0}
+@media(max-width:820px){.steps{grid-template-columns:minmax(0,1fr)}.steps li{display:grid;grid-template-columns:104px minmax(0,1fr);column-gap:14px;padding:14px 0;border-bottom:1px solid #10111355}.steps strong{grid-row:span 2}}
+</style>
+<section class="band" id="how"><div class="in"><h2>From muscle to motor in five steps</h2>
+<ol class="steps">
+<li><strong>2 channels</strong><h3>Record</h3><p>Biceps and wrist extensor, 1000 samples a second from a biosignalsplux device.</p></li>
+<li><strong>20–450 Hz</strong><h3>Filter</h3><p>Keeps the muscle band and removes 50 Hz mains hum, using past samples only.</p></li>
+<li><strong>16 features</strong><h3>Describe</h3><p>Strength, shape and frequency of the last 300 ms, plus how the two muscles compare.</p></li>
+<li><strong>4 classes</strong><h3>Classify</h3><p>Linear discriminant analysis picks rest, biceps, wrist or other movement.</p></li>
+<li><strong>6 in a row</strong><h3>Confirm</h3><p>The hand moves only after six matching predictions, 50 ms apart. Brief spikes are ignored.</p></li>
+</ol></div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px 44px;align-items:start}figure{margin:0}figure img{border-radius:8px}figcaption{font-size:14px;color:var(--soft);margin-top:8px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="emg"><div class="in two"><div><h2>Muscle control runs live on the hand</h2>
+<p>Bending the hand back moves the ring finger. Curling a fist moves the middle finger. Relaxing returns both to rest.</p>
+<p>The recordings were labelled by hand. Some contain extra arm movement on purpose, and a separate recording of random movement taught the model what to ignore.</p>
+<p><strong>What has not been measured:</strong> the live success rate, which needs many attempts counted in a row. The training script now scores recordings the model has never seen, using the same signal path as the live hand.</p></div>
+<figure><img src="img/emg-labelled-recording.png" alt="Two traces over 140 seconds. Biceps bursts are shaded blue and wrist bursts orange, with rest between them." width="1502" height="800"><figcaption>A real recording in the labelling tool. Blue is biceps, orange is wrist. The wrist channel also shows random movement that was labelled as rest.</figcaption></figure></div></section>
+
+<style>
+#eeg{background:var(--panel)}
+.res{display:grid;gap:18px;margin:26px 0 36px}.res div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:end}.res strong{font-size:30px;font-weight:500;line-height:1}.res i{grid-column:1/-1;height:16px;background:var(--bg);border-radius:3px;margin:8px 0 6px;overflow:hidden}.res b{display:block;height:100%;background:var(--ink)}.res .key b{background:var(--hot)}.res small{grid-column:1/-1}
+</style>
+<section class="band" id="eeg"><div class="in"><h2>Blinks and jaw clenches, recognised in new people 82% of the time</h2>
+<p>Three people wore a CGX Quick-32r headset and blinked once, blinked twice or clenched their jaw: 297 hand-labelled events, plus two rest recordings. Five frontal electrodes, 60 features and the same type of classifier. It has also moved the hand live, as the lab video shows. The scores below come from recordings, because the live runs were not scored.</p>
+<div class="res">
+<div class="key"><h3>Gestures from a person the model never saw</h3><strong>82.2%</strong><i><b style="width:82.2%"></b></i><small>244 of 297 windows, leaving one person out at a time. The hardest test, and the fairest one.</small></div>
+<div><h3>Same test with rest included</h3><strong>90.5%</strong><i><b style="width:90.5%"></b></i><small>772 of 853 windows. Rest makes up 65% of them and is easier to recognise.</small></div>
+<div><h3>Events in a separate test recording</h3><strong>95.5%</strong><i><b style="width:95.5%"></b></i><small>42 of 44 events, averaging predictions across each labelled event. With so few events, the plausible range is about 85 to 99%.</small></div>
+</div>
+<figure><img src="img/eeg-jaw-recording.png" alt="Four frontal EEG channels over 97 seconds, with tall spikes at each jaw clench." width="2160" height="914"><figcaption>A real jaw-clench recording. Red lines are clenches and blue dashes are possible blinks, both found by an automatic check.</figcaption></figure>
+<p style="margin-top:26px">Double blinks are the hardest class. In the leave-one-person-out test 73% were recognised; most of the rest were taken for rest. Random forest scored 85.9% overall and was about 40 times slower, so the simpler model stayed.</p></div></section>
+
+<style>
+#limits{background:#17181a;color:#f0f0f0}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 56px}.cols ul{margin:12px 0 0;padding-left:20px}.cols li{margin-bottom:10px}@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="limits"><div class="in"><h2>What it can’t claim yet, and what comes next</h2><div class="cols">
+<div><h3>Limits</h3><ul><li>Blinks and jaw clenches are eye and muscle signals picked up by an EEG headset. The system does not read thoughts.</li><li>Only three people recorded EEG gestures.</li><li>The live EMG hand uses two of its five fingers.</li><li>False triggers during talking, chewing or walking have not been counted.</li></ul></div>
+<div><h3>Next</h3><ul><li>Score the final EMG model on recordings it has never seen.</li><li>Shorten the 0.7 to 1 second delay without adding false triggers.</li><li>Score both systems live, counting correct movements and false triggers per minute.</li><li>Add left and right gaze to choose a finger, and a 15 Hz flicker as an on/off switch.</li></ul></div></div></div></section>
+
+<section class="band" id="about"><div class="in two"><div><h2>About the demo and code</h2></div><div>
+<p>The demo at the top runs in your browser. It applies the project’s filters, features and decision rules, checked against the Python version. Its signals are artificial and its classifiers were trained on artificial signals, so it shows how the system works, not how accurate it is. The fingers move as they do in the lab videos.</p>
+<p>The code was written with help from an AI assistant (Claude). No raw recordings are published, to protect the people who took part.</p>
+<p id="who"></p></div></div></section>
+
+<script src="pipeline.js"></script><script src="model.js"></script>
+<script>
+{
+const AUTHOR = 'Karishma Sobti', REPO = 'https://github.com/KarishmaSobti/emg-eeg-prosthetic-hand';
+const $ = i => document.getElementById(i), P = Pipeline, M = DEMO_MODEL;
+if (AUTHOR) $('who').append('By ' + AUTHOR + '. ');
+if (/^https:\/\//.test(REPO)) { const a = document.createElement('a'); a.href = REPO; a.textContent = 'See the code on GitHub'; $('who').append(a); }
+
+const NAMES = { rest: 'Rest', bicep: 'Biceps', wrist: 'Wrist', other: 'Other movement', single: 'Single blink', double: 'Double blink', jaw: 'Jaw clench' };
+const MODES = {
+  emg: { fs: 1000, win: 300, order: ['bicep', 'wrist', 'other', 'rest'], acts: [['rest', 'Relax'], ['bicep', 'Curl fist'], ['wrist', 'Bend hand back'], ['other', 'Move randomly']], tracks: [['Biceps', 0, 22000], ['Wrist', 1, 34000]], n: 6, ct: 'Matching predictions in a row', cn: 'Six are needed before the hand moves.', why: 'Same fingers as in the lab video' },
+  eeg: { fs: 500, win: 400, order: ['single', 'double', 'jaw', 'rest'], acts: [['single', 'Blink once'], ['double', 'Blink twice'], ['jaw', 'Clench jaw']], tracks: [['Left forehead (Fp1)', 0, 330], ['Right forehead (Fp2)', 1, 330]], n: 5, ct: 'Predictions being averaged', cn: 'A gesture counts when its average passes 60%.', why: 'Same fingers as in the lab video' }
+};
+const SPAN = 5;
+let mode, cfg, sim, raw, view, n, marks, cand, count, hist, active, target, until, auto = true, nextAuto = 0, step = 0, playing = !matchMedia('(prefers-reduced-motion:reduce)').matches;
+const curl = [0, 0, 0, 0, 0];
+
+function start(m) {
+  mode = m; cfg = MODES[m]; sim = m === 'emg' ? new P.EmgSim(Date.now()) : new P.EegSim(Date.now());
+  raw = []; view = []; n = 0; marks = []; cand = ''; count = 0; hist = []; active = null; target = [0, 0, 0, 0, 0]; until = 0; nextAuto = 1.2; step = 0;
+  for (const k of ['emg', 'eeg']) $('m-' + k).setAttribute('aria-pressed', k === m);
+  $('acts').innerHTML = cfg.acts.map(([k, t]) => `<button id="a-${k}" data-k="${k}">${t}</button>`).join('') + '<button id="pause" style="margin-left:auto"></button>';
+  $('pause').textContent = playing ? 'Pause' : 'Play'; $('pause').onclick = () => { playing = !playing; $('pause').textContent = playing ? 'Pause' : 'Play'; };
+  $('acts').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { auto = false; if (!playing) $('pause').click(); act(b.dataset.k); });
+  $('prob').innerHTML = cfg.order.map(k => `<span>${NAMES[k]}</span><i><b id="p-${k}"></b></i><span id="v-${k}"></span>`).join('');
+  $('ct').textContent = cfg.ct; $('cn').textContent = cfg.cn; $('why').textContent = cfg.why; $('dots').innerHTML = '<i></i>'.repeat(cfg.n);
+  $('say').textContent = 'Hand at rest';
+  for (let i = 0; i < cfg.fs * SPAN * 0.7; i++) sample(true);
+  if (m === 'emg') act('rest');
+}
+function act(k) {
+  if (mode === 'emg') { sim.set(k); $('acts').querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); }
+  else sim.trigger(k, 0.05);
+}
+function move(k) {
+  const f = { bicep: [2], wrist: [3], single: [3], double: [2], jaw: [4] }[k] || [];
+  target = [0, 1, 2, 3, 4].map(i => +f.includes(i));
+  $('say').textContent = { bicep: 'Middle finger moves', wrist: 'Ring finger moves', single: 'Ring finger moves', double: 'Middle finger moves', jaw: 'Little finger moves' }[k] || 'Hand at rest';
+  if (f.length) marks.push([n, NAMES[k]]);
+  until = mode === 'eeg' ? n + cfg.fs * 1.3 : Infinity;
+}
+function sample(quiet) {
+  const v = sim.next(); n++; raw.push(v); if (raw.length > cfg.win) raw.shift();
+  view.push(v); if (view.length > cfg.fs * SPAN) view.shift();
+  if (n % 50 || raw.length < cfg.win) return;
+  let p;
+  if (mode === 'emg') {
+    p = P.lda(M.emg, P.emgFeatures(M.filters, raw.map(r => r[0]), raw.map(r => r[1])));
+    const k = M.emg.classes[p.indexOf(Math.max(...p))];
+    if (k === cand) count++; else { cand = k; count = 1; }
+    const c = k === 'other' ? 'rest' : k;
+    if (count === 6 && c !== (active || 'rest')) { active = c; if (!quiet) move(c); }
+    show(p, M.emg.classes, k, Math.min(count, 6));
+  } else {
+    hist.push(P.lda(M.eeg, P.eegFeatures(M.filters, v.map((_, c) => Float64Array.from(raw, r => r[c]))))); if (hist.length > 5) hist.shift();
+    p = hist[0].map((_, j) => hist.reduce((t, h) => t + h[j], 0) / hist.length);
+    const j = p.indexOf(Math.max(...p)), k = M.eeg.classes[j];
+    if (k !== 'rest' && p[j] >= 0.6) { if (active !== k) { active = k; if (!quiet) move(k); } } else active = null;
+    show(p, M.eeg.classes, k, hist.length);
+  }
+}
+function show(p, classes, top, dots) {
+  classes.forEach((k, i) => { const b = $('p-' + k); b.style.width = p[i] * 100 + '%'; b.className = k === top ? 'on' : ''; $('v-' + k).textContent = Math.round(p[i] * 100) + '%'; });
+  [...$('dots').children].forEach((d, i) => d.className = i < dots ? 'on' : '');
+}
+
+const cv = $('scope'), g = cv.getContext('2d');
+function draw() {
+  const W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+  const ink = getComputedStyle(cv).color, total = cfg.fs * SPAN, off = total - view.length, h = H / 2;
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.font = '500 14px Geist,system-ui,sans-serif';
+  marks = marks.filter(m => n - m[0] < total);
+  for (const [j, [at, name]] of marks.entries()) { const x = W * (1 - (n - at) / total); g.fillStyle = '#ff4f00'; g.fillRect(x, 24, 2, H - 24); g.fillStyle = ink; const w = g.measureText(name).width; g.fillText(name, Math.min(x + 7, W - w - 2), H - 6 - 17 * (j % 2)); }
+  cfg.tracks.forEach(([name, c, range], t) => {
+    const mid = h * t + h * (mode === 'emg' ? 0.55 : 0.72), base = mode === 'emg' ? 32768 : 800, y = v => mid - Math.max(-1, Math.min(1.5, (v - base) / range)) * h * 0.46;
+    g.strokeStyle = ink; g.lineWidth = 1; g.beginPath();
+    for (let x = 0; x < W; x++) {
+      const a = Math.floor(x / W * total) - off, b = Math.floor((x + 1) / W * total) - off; if (a < 0) continue;
+      let lo = Infinity, hi = -Infinity; for (let i = a; i <= Math.min(b, view.length - 1); i++) { const v = view[i][c]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (hi >= lo) { g.moveTo(x + .5, y(lo) + .5); g.lineTo(x + .5, y(hi) - .5); }
+    }
+    g.stroke(); g.fillStyle = ink; g.fillText(name, 0, h * t + 16);
+  });
+}
+
+// Printed hand: thumb, index, middle, ring, little. [x, y, angle, width, lower length, upper length]
+const F = [[92, 236, -48, 36, 54, 50], [104, 172, -7, 33, 62, 62], [142, 164, -1, 34, 68, 70], [180, 168, 5, 33, 63, 64], [215, 182, 12, 29, 50, 50]];
+$('svg').innerHTML = `<path d="M118 268h70l8 72h-86z" fill="#3b3e43"/><path d="M118 268h70l2 16h-74z" fill="#54585e"/>
+<path d="M86 184q0-18 18-20l108 6q20 2 20 20l-10 62q-5 26-32 26h-68q-20 0-27-20z" fill="#4a80e0"/><path d="M206 170l6 0q20 2 20 20l-10 62q-5 26-32 26h-14q28-8 32-42z" fill="#2f5fb8"/>
+<path d="M104 196h104M108 222h94" stroke="#2f5fb8" stroke-width="3" stroke-linecap="round"/>` +
+  F.map((_, i) => `<g id="f${i}"><rect class="l" rx="11" fill="#5f94ee"/><rect class="u" rx="12" fill="#82aef7"/><circle class="k" r="7" fill="#17181a"/><circle class="b" r="7" fill="#17181a"/></g>`).join('');
+const parts = F.map((_, i) => ({ g: $('f' + i), l: $('f' + i).querySelector('.l'), u: $('f' + i).querySelector('.u'), k: $('f' + i).querySelector('.k') }));
+const set = (e, o) => { for (const k in o) e.setAttribute(k, o[k]); };
+function hand() {
+  F.forEach(([x, y, a, w, l, u], i) => {
+    const c = curl[i], L = l * (1 - 0.42 * c), U = u * (1 - 1.75 * c), p = parts[i];
+    p.g.setAttribute('transform', `translate(${x} ${y}) rotate(${a + (i ? 0 : 62 * c)})`);
+    set(p.l, { x: -w / 2, y: -L, width: w, height: L + 8 });
+    set(p.u, { x: -w / 2 + 1, y: -L - Math.max(U, 0) - 2, width: w - 2, height: Math.max(Math.abs(U), 16), fill: U < 0 ? '#a5c5fb' : '#82aef7' });
+    p.k.setAttribute('cy', U < 0 ? -L + 9 : -L);
+  });
+}
+
+let last = 0, debt = 0;
+function frame(t) {
+  const dt = Math.min((t - last) / 1000, 0.08); last = t;
+  if (playing) {
+    debt += dt * cfg.fs; while (debt >= 1) { sample(); debt--; }
+    const s = n / cfg.fs - SPAN * 0.7;
+    if (auto && s > nextAuto) { const loop = mode === 'emg' ? ['bicep', 'rest', 'wrist', 'rest', 'other', 'rest'] : ['single', 'double', 'jaw']; act(loop[step++ % loop.length]); nextAuto = s + (mode === 'emg' ? 1.9 : 3); }
+    if (n > until) { until = Infinity; target = [0, 0, 0, 0, 0]; $('say').textContent = 'Hand at rest'; }
+  }
+  for (let i = 0; i < 5; i++) curl[i] += (target[i] - curl[i]) * Math.min(1, dt * 11);
+  draw(); hand(); requestAnimationFrame(frame);
+}
+$('m-emg').onclick = () => start('emg'); $('m-eeg').onclick = () => { auto = true; start('eeg'); };
+start('emg'); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

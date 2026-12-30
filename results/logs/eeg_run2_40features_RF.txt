@@ -1,0 +1,117 @@
+Terminal output of the training and test scripts. File names, subject tags and folder paths were anonymised; run 3 was transcribed by hand.
+
+> python build_dataset.py
+  A-single              single  subj=A  -> 41 windows
+  B-single         single  subj=B  -> 45 windows
+  C-single            single  subj=C  -> 46 windows
+  A-double            double  subj=A  -> 27 windows
+  B-double         double  subj=B  -> 27 windows
+  C-double            double  subj=C  -> 25 windows
+  A-jaw              jaw     subj=A  -> 27 windows
+  B-jaw      jaw     subj=B  -> 33 windows
+  C-jaw              jaw     subj=C  -> 26 windows
+  noise-1          rest    subj=N1  -> 317 windows
+  noise-2     rest    subj=N2  -> 239 windows
+
+Total: 853 windows, 40 features/window
+Class counts: {np.str_('single'): 132, np.str_('double'): 79, np.str_('jaw'): 86, np.str_('rest'): 556}
+Subject counts: {np.str_('A'): 95, np.str_('B'): 105, np.str_('C'): 97, np.str_('N1'): 317, np.str_('N2'): 239}
+
+Saved -> <PROJECT_ROOT>\src\dataset.npz
+PS <PROJECT_ROOT>\src> & python <PROJECT_ROOT>/src/train_model.py
+Loaded 853 windows, 40 features, classes: {np.str_('single'): 132, np.str_('double'): 79, np.str_('jaw'): 86, np.str_('rest'): 556}
+
+=== Leave-one-subject-out validation ===
+
+LDA: 86.4% accuracy
+  labels order: [np.str_('double'), np.str_('jaw'), np.str_('rest'), np.str_('single')]
+  [[ 40   1  25  13]
+   [  0  63  22   1]
+   [  4   1 536  15]
+   [  5   1  28  98]]
+              precision    recall  f1-score   support
+
+      double       0.82      0.51      0.62        79
+         jaw       0.95      0.73      0.83        86
+        rest       0.88      0.96      0.92       556
+      single       0.77      0.74      0.76       132
+
+    accuracy                           0.86       853
+   macro avg       0.85      0.74      0.78       853
+weighted avg       0.86      0.86      0.86       853
+
+
+RF: 89.1% accuracy
+  labels order: [np.str_('double'), np.str_('jaw'), np.str_('rest'), np.str_('single')]
+  [[ 50   0   5  24]
+   [  0  65  20   1]
+   [  3   8 537   8]
+   [  2   0  22 108]]
+              precision    recall  f1-score   support
+
+      double       0.91      0.63      0.75        79
+         jaw       0.89      0.76      0.82        86
+        rest       0.92      0.97      0.94       556
+      single       0.77      0.82      0.79       132
+
+    accuracy                           0.89       853
+   macro avg       0.87      0.79      0.82       853
+weighted avg       0.89      0.89      0.89       853
+
+=== Inference speed (features + predict, per window) ===
+  LDA: 0.2262 ms/window (classifier only, features already extracted)
+  RF: 10.9926 ms/window (classifier only, features already extracted)
+
+>>> SELECTED: RF  (89.1% acc, 10.9926 ms/window)
+    reason: RF beats LDA by 2.7 points (> 2pt margin) -- worth the extra lag
+
+Saved -> <PROJECT_ROOT>\src\..\eeg_model.pkl
+PS <PROJECT_ROOT>\src> python test_model.py test
+Loaded model: RF  (trained CV acc: 89.1%)
+
+496 windows scanned in 5.97s (12.046 ms/window incl. feature extraction)
+
+Overall accuracy: 92.3%
+
+Confusion matrix (rows=true, cols=predicted), labels=['single', 'double', 'jaw', 'rest']:
+[[ 40   0   0   0]
+ [  9  40   0   5]
+ [  0   0  58   8]
+ [ 10   2   4 320]]
+
+              precision    recall  f1-score   support
+
+      single       0.68      1.00      0.81        40
+      double       0.95      0.74      0.83        54
+         jaw       0.94      0.88      0.91        66
+        rest       0.96      0.95      0.96       336
+
+    accuracy                           0.92       496
+   macro avg       0.88      0.89      0.88       496
+weighted avg       0.93      0.92      0.92       496
+
+PS <PROJECT_ROOT>\src> python test_model.py test-2 
+Loaded model: RF  (trained CV acc: 89.1%)
+
+478 windows scanned in 5.65s (11.822 ms/window incl. feature extraction)
+
+Overall accuracy: 89.1%
+
+Confusion matrix (rows=true, cols=predicted), labels=['single', 'double', 'jaw', 'rest']:
+[[ 33   2   0   2]
+ [  4  24   0   0]
+ [  1   3  37  16]
+ [ 13   6   5 332]]
+
+              precision    recall  f1-score   support
+
+      single       0.65      0.89      0.75        37
+      double       0.69      0.86      0.76        28
+         jaw       0.88      0.65      0.75        57
+        rest       0.95      0.93      0.94       356
+
+    accuracy                           0.89       478
+   macro avg       0.79      0.83      0.80       478
+weighted avg       0.90      0.89      0.89       478
+
+PS <PROJECT_ROOT>\src> 
